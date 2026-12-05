@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://assistantomars.github.io/minhaj/sitemap.xml

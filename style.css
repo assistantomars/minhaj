@@ -263,3 +263,17 @@ h2.sec{font-size:13px;letter-spacing:.6px;text-transform:none;color:var(--gold);
 .feature-grid>.home-shortcut:last-child:nth-child(3n+1){grid-column:1/-1;flex-direction:row;justify-content:center;
   gap:14px;min-height:0;padding:15px 18px;border-radius:20px}
 .feature-grid>.home-shortcut:last-child:nth-child(3n+1) b{font-size:13px}
+
+/* Light colours only. Existing dark geometry and colours are unchanged. */
+[data-theme="light"] .home-welcome{background:linear-gradient(140deg,#e5eee4,#f5efe0);box-shadow:0 24px 60px -40px rgba(31,43,38,.18);color:var(--text)}
+[data-theme="light"] .home-welcome h1{color:var(--text)}
+[data-theme="light"] .chip.ok{color:#28623d;border-color:rgba(40,98,61,.35)}
+[data-theme="light"] .chip.bad{color:#8a3d28;border-color:rgba(138,61,40,.3)}
+[data-theme="light"] .chip.warn{color:#775b1b;border-color:rgba(119,91,27,.3)}
+[data-theme="light"] .bar{background:var(--bg2)}
+[data-theme="light"] .mem .hid{text-shadow:0 0 9px rgba(31,43,38,.55)}
+[data-theme="light"] .cert{background:linear-gradient(160deg,#fffdf8,#efe9dc)}
+[data-theme="light"] .cert-t1,[data-theme="light"] .cert-name,[data-theme="light"] .cert-body{color:var(--text)}
+[data-theme="light"] .cert-t2,[data-theme="light"] .cert-sub,[data-theme="light"] .cert-foot{color:var(--muted)}
+.qsearch-hit{display:block;width:100%;text-align:right;color:var(--text);font-family:inherit;cursor:pointer}
+.qsearch-text{display:block;font-family:MinhajRead,serif;font-size:22px;line-height:2.1;margin-top:6px}

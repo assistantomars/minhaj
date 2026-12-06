@@ -44,7 +44,7 @@ function routeHash(h){
     if(!h||h==='#'||h==='#/'){ setTab('quran'); return true; }
     if(h.indexOf('#/')===0){
       var hp=h.slice(2).split('/');
-      if(hp[0]==='surah'&&hp[1]){ surahView(parseInt(hp[1],10)); return true; }
+      if(hp[0]==='surah'&&hp[1]){ surahView(parseInt(hp[1],10),parseInt(hp[2],10)||null); return true; }
       if(hp[0]==='book'&&hp[1]){ bookView(hp[1]); return true; }
       if(hp[0]==='adhkar'&&hp[1]){ adhkarCat(parseInt(hp[1],10)); return true; }
       if(hp[0]==='mem'&&hp[1]){ memView(parseInt(hp[1],10)); return true; }
@@ -176,7 +176,7 @@ function surahData(n){
   return Promise.all([one,two]);
 }
 function surahView(n, jumpAyah){
-  if(!inShow) histRecord(function(){ surahView(n,jumpAyah); }, '#/surah/'+n);
+  if(!inShow) histRecord(function(){ surahView(n,jumpAyah); }, '#/surah/'+n+(jumpAyah?'/'+jumpAyah:''));
   var S=null, T=null;
   hdr('سورة');
   view.innerHTML='<div class="loading">جارٍ التحميل…</div>';
@@ -396,10 +396,11 @@ var shaData=null, shaReq=null;
 function shaLoad(){
   if(shaData) return Promise.resolve(shaData);
   if(shaReq) return shaReq;
-  shaReq=get(withBuild('data/sharawi.json')).then(function(d){ shaData=d; return d; }).catch(function(){ shaData={}; return shaData; });
+  shaReq=Promise.all([get(withBuild('data/sharawi.json')),get(withBuild('sharawi-additions.json'))]).then(function(ds){var d=ds[0];Object.keys(ds[1]).forEach(function(k){d[k]=ds[1][k];});shaData=d;return d;}).catch(function(){ shaData={}; return shaData; });
   return shaReq;
 }
 function shaLabel(seg,i){
+  if(seg.label) return seg.label;
   if(seg.a1>0 && seg.a2>=seg.a1) return seg.a1===seg.a2?('الآية '+seg.a1):('الآيات '+seg.a1+'–'+seg.a2);
   return 'المقطع '+(i+1);
 }
@@ -413,7 +414,7 @@ function sharawiPanel(n, box){
       segs.forEach(function(s,i){ opts+='<option value="'+esc(s.u)+'">'+esc(shaLabel(s,i))+'</option>'; });
       box.innerHTML='<div class="aud"><b>تفسير الشعراوي</b><select id="swsel" class="sel" style="margin:8px 0 0">'+opts+'</select>'+
         '<audio id="swaud" controls preload="none" src="'+esc(segs[0].u)+'"></audio>'+
-        '<div class="tiny">خواطر الشيخ محمد متولي الشعراوي، مقسمة حسب الآيات. التسجيلات من myhuda.com</div></div>';
+        '<div class="tiny">'+(segs[0].source?'تفسير صوتي للشيخ محمد متولي الشعراوي.':'خواطر الشيخ محمد متولي الشعراوي، مقسمة حسب الآيات.')+' التسجيلات من '+esc(segs[0].source||'myhuda.com')+'</div></div>';
       var s=box.querySelector('#swsel'), a=box.querySelector('#swaud');
       if(s&&a) s.onchange=function(){ a.src=s.value; var p=a.play(); if(p&&p.catch) p.catch(function(){}); };
       return;
@@ -424,7 +425,7 @@ function sharawiPanel(n, box){
         '<div class="tiny">تسجيل كامل للسورة. المصدر: archive.org</div></div>';
       return;
     }
-    box.innerHTML='<div class="aud"><b>تفسير الشعراوي</b><div class="tiny">لا يوجد تسجيل متاح لهذه السورة.</div></div>';
+    box.innerHTML='<div class="aud"><b>تفسير الشعراوي</b><div class="tiny">لم نعثر على تسجيل موثوق متاح لتفسير هذه السورة بصوت الشيخ الشعراوي.</div></div>';
   });
 }
 
@@ -547,7 +548,7 @@ try{
   var m;
   if(h.indexOf('#/')===0){
     var hp=h.slice(2).split('/');
-    if(hp[0]==='surah'&&hp[1]){ surahView(parseInt(hp[1],10)); }
+    if(hp[0]==='surah'&&hp[1]){ surahView(parseInt(hp[1],10),parseInt(hp[2],10)||null); }
     else if(hp[0]==='book'&&hp[1]){ bookView(hp[1]); }
     else if(hp[0]==='adhkar'&&hp[1]){ adhkarCat(parseInt(hp[1],10)); }
     else if(hp[0]==='mem'&&hp[1]){ memView(parseInt(hp[1],10)); }
@@ -754,27 +755,44 @@ function bookmarksView(){
   });
 }
 
-/* ---- Quran search ---- */
+/* ---- Quran search: complete local index, original ayah text unchanged ---- */
+var qSearchIndex=null, qSearchReq=null;
+function loadSearchIndex(){
+  if(qSearchIndex) return Promise.resolve(qSearchIndex);
+  if(qSearchReq) return qSearchReq;
+  qSearchReq=Promise.all([get('data/quran.json'),Promise.all([1,2,3,4].map(function(n){return get(withBuild('quran-search-'+n+'.json'));})).then(function(parts){return [].concat.apply([],parts);})]).then(function(ds){
+    var rows=[]; ds[0].surahs.forEach(function(s){ s.ayahs.forEach(function(t,i){
+      rows.push({n:s.n,name:s.name,a:i+1,t:t,k:norm(t),simple:norm(ds[1][s.n-1][i])});
+    }); }); qSearchIndex=rows;return rows;
+  });
+  qSearchReq.catch(function(){qSearchReq=null;}); return qSearchReq;
+}
 function qsearchView(){
   hdr('بحث في القرآن');
-  view.innerHTML=backBtn('المزيد')+'<div class="search"><input id="qs" placeholder="اكتب كلمة أو جزء من آية (بدون تشكيل)"></div><div id="qsr"></div>';
-  var inp=document.getElementById('qs');
-  inp.addEventListener('keydown',function(e){
-    if(e.key!=='Enter') return;
-    var q=norm(inp.value.trim()); if(q.length<2) return;
-    var out=document.getElementById('qsr'); out.innerHTML='<div class="loading">جارٍ البحث…</div>';
-    get('data/quran.json').then(function(d){
-      var hits=[];
-      d.surahs.forEach(function(s){ s.ayahs.forEach(function(t,i){ if(hits.length<200 && norm(t).indexOf(q)>=0) hits.push({s:s,a:i+1,t:t}); }); });
-      if(!hits.length){ out.innerHTML='<div class="empty">لا نتائج</div>'; return; }
-      var h='<div class="tiny" style="margin:0 4px 8px">'+ar(hits.length)+(hits.length>=200?'+':'')+' نتيجة</div>';
-      hits.forEach(function(x,i){ h+='<div class="card" data-h="'+i+'"><div class="meta"><span>سورة '+esc(x.s.name)+'</span><span>الآية '+ar(x.a)+'</span></div><div class="txt" style="font-size:20px;line-height:2">'+esc(x.t)+'</div></div>'; });
-      out.innerHTML=h;
-      Array.prototype.forEach.call(out.querySelectorAll('[data-h]'),function(el){
-        el.onclick=function(){ var x=hits[parseInt(el.getAttribute('data-h'),10)]; show(function(){ surahView(x.s.n,x.a); }); };
-      });
-    });
-  });
+  view.innerHTML=backBtn('المزيد')+'<div class="search"><input id="qs" type="search" enterkeyhint="search" autocomplete="off" aria-label="بحث في نص القرآن" placeholder="اكتب كلمة أو جزءاً من آية"></div><div id="qsr" aria-live="polite"><div class="empty">ابحث في آيات القرآن كله، بالتشكيل أو بدونه.</div></div>';
+  var inp=document.getElementById('qs'), out=document.getElementById('qsr'), timer, version=0;
+  function search(){
+    clearTimeout(timer);var request=++version, q=norm(inp.value).replace(/\s+/g,' ').trim();
+    if(!q){out.innerHTML='<div class="empty">ابحث في آيات القرآن كله، بالتشكيل أو بدونه.</div>';return;}
+    out.innerHTML='<div class="loading">جارٍ البحث…</div>';
+    loadSearchIndex().then(function(rows){
+      if(request!==version||!document.body.contains(out))return;
+      var hits=rows.filter(function(x){return x.k.indexOf(q)>=0||x.simple.indexOf(q)>=0;}), shown=0;
+      if(!hits.length){out.innerHTML='<div class="empty">لا نتائج مطابقة</div>';return;}
+      out.innerHTML='<div class="tiny" style="margin:0 4px 8px">'+ar(hits.length)+' نتيجة</div><div id="qshits"></div>';
+      var list=out.querySelector('#qshits');
+      function more(){
+        var old=out.querySelector('#qsmore');if(old)old.remove();
+        var end=Math.min(shown+50,hits.length),h='';
+        for(var i=shown;i<end;i++){var x=hits[i];h+='<button type="button" class="card qsearch-hit" data-h="'+i+'"><span class="tiny">سورة '+esc(x.name)+' ('+ar(x.n)+') · الآية '+ar(x.a)+'</span><span class="qsearch-text">'+esc(x.t)+'</span></button>';}
+        list.insertAdjacentHTML('beforeend',h);shown=end;
+        if(shown<hits.length){out.insertAdjacentHTML('beforeend','<button class="btn" id="qsmore">عرض المزيد ('+ar(shown)+' / '+ar(hits.length)+')</button>');out.querySelector('#qsmore').onclick=more;}
+      }
+      list.onclick=function(e){var el=e.target.closest('[data-h]');if(!el)return;var x=hits[parseInt(el.getAttribute('data-h'),10)];surahView(x.n,x.a);};more();
+    }).catch(function(){if(request===version&&document.body.contains(out))out.innerHTML='<div class="empty">تعذر تحميل البحث. حاول مرة أخرى.</div>';});
+  }
+  inp.oninput=function(){clearTimeout(timer);version++;timer=setTimeout(search,180);};
+  inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();search();}};
 }
 
 /* ---- Hijri calendar, occasions, fasting ---- */
@@ -955,23 +973,24 @@ window.__shareImage=shareImage;
 
 /* ---- settings (theme + font) ---- */
 function applyTheme(title){
-  if(!localStorage.getItem('palette34')){localStorage.setItem('theme','colorful');localStorage.setItem('palette34','1');}
+  if(!localStorage.getItem('palette34')){if(!localStorage.getItem('theme'))localStorage.setItem('theme','dark');localStorage.setItem('palette34','1');}
   var t=localStorage.getItem('theme')||'colorful', r=document.documentElement.style;
   var palettes={
     colorful:{'--bg':'#0d1f1a','--bg2':'#11261f','--card':'#152e27','--card2':'#1b3830','--gold':'#c9ab74','--gold-dim':'#9c8352','--text':'#eee9de','--muted':'#a8b8a9','--line':'rgba(201,171,116,0.16)'},
     dark:{'--bg':'#0a1713','--bg2':'#0d1f1a','--card':'#122720','--card2':'#183029','--gold':'#c2a56f','--gold-dim':'#8f7a4d','--text':'#e8e3d8','--muted':'#9fb0a2','--line':'rgba(194,165,111,0.14)'},
     light:{'--bg':'#f7f3ea','--bg2':'#efe9dc','--card':'#fffdf8','--card2':'#f4eee1','--gold':'#8a6c33','--gold-dim':'#6f572a','--text':'#1f2b26','--muted':'#5c6a62','--line':'rgba(31,43,38,0.10)'}
   };
-  var v=palettes[t]||palettes.colorful;
+  var v=t==='light'?palettes.light:palettes.colorful;
   Object.keys(v).forEach(function(k){r.setProperty(k,v[k]);});
   r.setProperty('--glass', t==='light'?'rgba(255,253,248,0.72)':'rgba(17,38,31,0.62)');
   r.setProperty('--glass-strong', t==='light'?'rgba(255,253,248,0.9)':'rgba(13,31,26,0.86)');
-  document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.setAttribute('data-theme', t==='light'?'light':'dark');
+  var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=t==='light'?'#f7f3ea':'#0b2b23';
 }
 function settingsView(){
   hdr('الإعدادات');
-  var t=localStorage.getItem('theme')||'colorful';
-  view.innerHTML=backBtn('المزيد')+'<div class="card"><b>المظهر</b><div class="row2"><select id="th" class="sel"><option value="colorful"'+(t==='colorful'?' selected':'')+'>ألوان مبهجة حسب الصفحة</option><option value="dark"'+(t==='dark'?' selected':'')+'>داكن (مريح ليلاً)</option><option value="light"'+(t==='light'?' selected':'')+'>فاتح</option></select></div></div>'+
+  var t=localStorage.getItem('theme')||'dark';
+  view.innerHTML=backBtn('المزيد')+'<div class="card"><b>المظهر</b><div class="row2"><select id="th" class="sel" aria-label="المظهر"><option value="dark"'+(t!=='light'?' selected':'')+'>داكن</option><option value="light"'+(t==='light'?' selected':'')+'>فاتح</option></select></div></div>'+
    '<div class="card"><b>حجم خط القرآن</b><div class="row2"><input id="fz" type="range" min="18" max="40" step="2" value="'+QFS+'" style="flex:1"><span id="fzv">'+ar(QFS)+'</span></div></div>';
   var SB=window.AndroidBridge;
   view.insertAdjacentHTML('beforeend','<div class="card"><b>صوت بداية التطبيق</b><div class="src">عند فتح التطبيق يقول: صلِّ على النبي. يستخدم صوت العربية المثبّت على الجهاز بدون شبكة. لو لا يوجد صوت عربي محلي فلن يُسمع. الصوت يتبع مستوى الوسائط، ولم يُختبر على جهازك بعد.</div><button class="btn" id="startupToggle">'+(SB&&SB.startupVoiceEnabled&&SB.startupVoiceEnabled()?'إيقاف صوت البداية':'تفعيل صوت البداية')+'</button></div>');
